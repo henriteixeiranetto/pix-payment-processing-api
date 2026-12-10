@@ -9,6 +9,8 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class CobrancaTest {
 
@@ -108,6 +110,66 @@ class CobrancaTest {
 
         assertThat(cobranca.estaExpirada(AGORA.plusSeconds(3599))).isFalse();
         assertThat(cobranca.estaExpirada(AGORA.plusSeconds(3600))).isTrue();
+    }
+
+    @Test
+    void pagamentoComOValorOriginalConcluiACobranca() {
+        Cobranca cobranca = novaCobranca();
+
+        boolean concluida = cobranca.receberPagamento(new BigDecimal("100.00"), AGORA.plusSeconds(60));
+
+        assertThat(concluida).isTrue();
+        assertThat(cobranca.status()).isEqualTo(StatusCobranca.CONCLUIDA);
+        assertThat(cobranca.revisao()).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"99.99", "100.01"})
+    void pagamentoComValorDiferenteNaoConcluiACobranca(String valor) {
+        Cobranca cobranca = novaCobranca();
+
+        boolean concluida = cobranca.receberPagamento(new BigDecimal(valor), AGORA.plusSeconds(60));
+
+        assertThat(concluida).isFalse();
+        assertThat(cobranca.status()).isEqualTo(StatusCobranca.ATIVA);
+        assertThat(cobranca.revisao()).isZero();
+    }
+
+    @Test
+    void pagamentoDepoisDaExpiracaoNaoConcluiACobranca() {
+        Cobranca cobranca = novaCobranca(); // expiração de 3600 segundos
+
+        assertThat(cobranca.receberPagamento(new BigDecimal("100.00"), AGORA.plusSeconds(3600))).isFalse();
+        assertThat(cobranca.status()).isEqualTo(StatusCobranca.ATIVA);
+    }
+
+    @Test
+    void cobrancaRemovidaNaoEConcluidaPorPagamento() {
+        Cobranca cobranca = novaCobranca();
+        cobranca.revisar(remocao());
+
+        assertThat(cobranca.receberPagamento(new BigDecimal("100.00"), AGORA.plusSeconds(60))).isFalse();
+        assertThat(cobranca.status()).isEqualTo(StatusCobranca.REMOVIDA_PELO_USUARIO_RECEBEDOR);
+    }
+
+    @Test
+    void segundoPagamentoNaoMudaACobrancaJaConcluida() {
+        Cobranca cobranca = novaCobranca();
+        cobranca.receberPagamento(new BigDecimal("100.00"), AGORA.plusSeconds(60));
+
+        assertThat(cobranca.receberPagamento(new BigDecimal("100.00"), AGORA.plusSeconds(120))).isFalse();
+        assertThat(cobranca.status()).isEqualTo(StatusCobranca.CONCLUIDA);
+        assertThat(cobranca.revisao()).isEqualTo(1);
+    }
+
+    @Test
+    void cobrancaConcluidaNaoPodeSerAlterada() {
+        Cobranca cobranca = novaCobranca();
+        cobranca.receberPagamento(new BigDecimal("100.00"), AGORA.plusSeconds(60));
+
+        assertThatThrownBy(() -> cobranca.revisar(revisaoDoValor("80.00")))
+                .isInstanceOf(RegraDeNegocioException.class)
+                .hasMessageContaining("CONCLUIDA");
     }
 
     @Test

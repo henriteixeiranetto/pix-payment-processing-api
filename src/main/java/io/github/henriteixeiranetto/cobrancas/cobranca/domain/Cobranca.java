@@ -4,6 +4,7 @@ import static java.util.Objects.requireNonNull;
 import static java.util.Objects.requireNonNullElse;
 
 import io.github.henriteixeiranetto.cobrancas.shared.domain.RegraDeNegocioException;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
@@ -76,6 +77,24 @@ public class Cobranca {
                 requireNonNullElse(alteracoes.chave(), dados.chave()),
                 alteracoes.devedor() != null ? alteracoes.devedor() : dados.devedor(),
                 alteracoes.solicitacaoPagador() != null ? alteracoes.solicitacaoPagador() : dados.solicitacaoPagador()));
+    }
+
+    /**
+     * Conclui a cobrança se o Pix corresponder a ela: ATIVA, dentro do prazo e com o valor original exato.
+     * Um Pix fora disso não é recusado, porque o dinheiro já entrou; ele fica registrado para a conciliação.
+     *
+     * @return true se a cobrança foi concluída
+     */
+    public boolean receberPagamento(BigDecimal valor, Instant horario) {
+        requireNonNull(valor);
+        requireNonNull(horario);
+        if (status != StatusCobranca.ATIVA || estaExpirada(horario)
+                || valor.compareTo(dados.valorOriginal()) != 0) {
+            return false;
+        }
+        status = StatusCobranca.CONCLUIDA;
+        revisao++;
+        return true;
     }
 
     /** A cobrança como estava na revisão do registro (txid, criação e location nunca mudam). */
